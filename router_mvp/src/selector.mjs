@@ -13,11 +13,10 @@ export function selectModel(models, options = {}) {
     feedbackStats,
     transportStats,
     fallbackModel,
-    zeroCostModels,
   } = options;
   const allowed = new Set(allowedProviders);
   const modelAllowlist = new Set(allowedModels);
-  const zeroCostModels = new Set(options.zeroCostModels ?? []);
+  const zeroCostSet = new Set(options.zeroCostModels ?? []);
   const eligible = models.filter((model) => {
     if (!model || !model.providerID || !model.id) return false;
     if (model.providerID === 'adaptive-router') return false;
@@ -50,7 +49,7 @@ export function selectModel(models, options = {}) {
     // A configured zero-cost model with missing/invalid price metadata becomes
     // free, but only once it has passed every filter above. An unconfigured
     // model with unknown price is never free.
-    return zeroCostModels.has(`${m.providerID}/${m.id}`) ? 0 : Number.POSITIVE_INFINITY;
+    return zeroCostSet.has(`${m.providerID}/${m.id}`) ? 0 : Number.POSITIVE_INFINITY;
   };
   // Unknown-cost candidates do not outrank priced candidates. If all prices
   // are unknown, the caller should preserve its selected model instead.
