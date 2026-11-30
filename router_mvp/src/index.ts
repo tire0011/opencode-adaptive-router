@@ -37,6 +37,9 @@ export default Plugin.define({
     const allowedModels = Array.isArray(ctx.options.allowedModels)
       ? ctx.options.allowedModels.filter((value): value is string => typeof value === 'string')
       : []
+    const zeroCostModels = Array.isArray(ctx.options.zeroCostModels)
+      ? ctx.options.zeroCostModels.filter((value): value is string => typeof value === 'string')
+      : []
     const crossProvider = ctx.options.crossProvider === true && allowedProviders.length > 0
     await debugLog('plugin.setup', {allowedModels, allowedProviders, crossProvider})
     let verificationWrite = Promise.resolve()
@@ -174,6 +177,7 @@ export default Plugin.define({
         crossProvider,
         allowedProviders,
         allowedModels,
+        zeroCostModels,
         fallbackModel: defaultModel,
         taskTier: classified.tier,
         feedbackStats: stats,

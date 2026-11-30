@@ -16,7 +16,7 @@ OpenCode v2 provides native model discovery (`ctx.model.list()`), session model 
 - Passive build/test outcome counters from existing `tool.execute.after` hooks: only known shell test/build commands with a structured exit code are counted. The plugin never runs a test or build itself and never stores command text or tool output.
 - Default restriction to the current provider; cross-provider routing requires an explicit provider allowlist
 - Optional exact `allowedModels` list; when set, Auto never selects models absent from the list even if the provider exposes them later
-- Optional `zeroCostModels` list; when set, Auto treats a listed model's price as zero **only** when it has no valid price metadata. A listed model that already carries a valid numeric price keeps its real price and is not treated as free. Zero-cost models are never exempt from allowed models/providers, tool-call capability, current-provider, context/image, or transport-health filters.
+- Optional `zeroCostModels` list; when set, Auto treats a listed model's price as zero **only** when its price metadata is ABSENT (cost missing, not an array, or empty). Present-but-invalid metadata remains unknown (never free); a valid explicit price always wins. Zero-cost models are never exempt from allowed models/providers, tool-call capability, current-provider, context/image, or transport-health filters.
 
 ```jsonc
 {

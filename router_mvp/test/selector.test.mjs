@@ -72,10 +72,60 @@ test('zeroCostModels: policy exclusion still applies to configured zero-cost mod
   const free = model('p','free',0,{cost:[]});
   assert.equal(selectModel([free],{zeroCostModels:['p/free'],allowedModels:['other/x']}),undefined);
   assert.equal(selectModel([free],{zeroCostModels:['p/free'],currentProvider:'other'}),undefined);
-  assert.equal(selectModel([free],{zeroCostModels:['p/free'],capabilities:{tools:false}}),undefined);
+  // Tool-capability denial must live on the MODEL object so the fail-closed
+  // filter reads model.capabilities and actually excludes the candidate.
+  const denied = model('p','free',0,{cost:[],capabilities:{tools:false}});
+  assert.equal(selectModel([denied],{zeroCostModels:['p/free']}),undefined);
 });
 test('honors context and modality constraints', () => {
   const models = [model('p','text',0), model('p','vision',2,{capabilities:{tools:true,input:['text','image']}})];
   assert.equal(selectModel(models,{requiresImage:true})?.id,'vision');
   assert.equal(selectModel(models,{requiredContext:200000}),undefined);
+});
+
+test('price validation rejects NaN/Infinity/negative and non-numbers', () => {
+  // NaN / Infinity / negative input or output are not valid prices.
+  assert.equal(selectModel([model('p','nan',0,{cost:[{input:Number.NaN,output:1}]})]),undefined);
+  assert.equal(selectModel([model('p','inf',0,{cost:[{input:1,output:Number.POSITIVE_INFINITY}]})]),undefined);
+  assert.equal(selectModel([model('p','neg',0,{cost:[{input:-1,output:1}]})]),undefined);
+  assert.equal(selectModel([model('p','str',0,{cost:[{input:"x",output:1}]})]),undefined);
+  assert.equal(selectModel([model('p','obj',0,{cost:[{}]})]),undefined);
+  assert.equal(selectModel([model('p','numonly',0,{cost:[{input:1}]})]),undefined);
+  // Valid explicit prices still win over unknown-cost peers.
+  assert.equal(selectModel([model('p','good',2,{cost:[{input:1,output:1}]}),model('p','nan',0,{cost:[{input:Number.NaN,output:1}]})])?.id, 'good');
+});
+
+test('zero-cost only applies when price metadata is absent', () => {
+  const free = model('p','free',0,{cost:[]});
+  // A listed model with ABSENT price metadata becomes cost 0 and wins via the
+  // zero-cost rule; its key sorts after the paid peer on the tie-break.
+  assert.equal(selectModel([free,{providerID:"q",id:"zero",enabled:true,capabilities:{tools:true}}],{zeroCostModels:["p/free"]})?.id, 'free');
+  // Malformed-but-present metadata stays UNKNOWN/Infinity, never zero.
+  const cases = [
+    {cost:[{input:Number.NaN,output:1}]},
+    {cost:[{input:"x"}]},
+    {cost:[{}]},
+    {cost:[{input:1}]},
+  ];
+  // A listed model with a VALID price keeps its real price; a cheaper paid
+  // peer still outranks it (valid explicit price wins over the zero-cost config).
+  assert.equal(selectModel([model('p','m',2,{cost:[{input:1,output:1}]}), model('p','peer',0,{cost:[{input:0,output:0}]})],{zeroCostModels:["p/m"]})?.id, 'peer');
+  for (const meta of cases) {
+    const m = model('p','m',0,meta);
+    assert.equal(selectModel([m],{zeroCostModels:["p/m"]}),undefined, JSON.stringify(meta));
+  }
+  // Empty / missing cost array on a listed model still grants zero.
+  assert.equal(selectModel([model('p','none',0)],{zeroCostModels:["p/none"]})?.id, 'none');
+});
+
+test('zeroCostModels config must be an array of strings', () => {
+  const free = model('p','free',0,{cost:[]});
+  // Non-array config grants no free status.
+  assert.equal(selectModel([free],{zeroCostModels:"p/free"}),undefined);
+  assert.equal(selectModel([free],{zeroCostModels:null}),undefined);
+  assert.equal(selectModel([free],{zeroCostModels:undefined}),undefined);
+  // Array with non-string entries must be filtered, leaving nothing.
+  assert.equal(selectModel([free],{zeroCostModels:[123,null,{}]})?.id, undefined);
+  // Valid string entry still grants zero.
+  assert.equal(selectModel([free],{zeroCostModels:["p/free"]})?.id, 'free');
 });

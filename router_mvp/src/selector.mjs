@@ -18,7 +18,11 @@ export function selectModel(models, options = {}) {
   // Explicit zero-cost configuration: an array of "providerID/modelID" strings.
   // Only models missing/invalid price metadata become zero; a listed model that
   // already carries valid numeric price metadata keeps its real price.
-  const zeroCostSet = new Set(zeroCostModels);
+  // Malformed config (not an array or containing non-strings) grants no free status.
+  const zeroCostModelsArray = Array.isArray(zeroCostModels)
+    ? zeroCostModels.filter((value) => typeof value === 'string')
+    : [];
+  const zeroCostSet = new Set(zeroCostModelsArray);
   const allowed = new Set(allowedProviders);
   const modelAllowlist = new Set(allowedModels);
   const eligible = models.filter((model) => {
@@ -46,10 +50,15 @@ export function selectModel(models, options = {}) {
   const cost = (m) => {
     const tiers = Array.isArray(m.cost) ? m.cost : [];
     const first = tiers[0];
-    const hasValidPrice = typeof first?.input === 'number' && typeof first?.output === 'number';
-    // Valid explicit pricing always wins. Only an explicitly configured model
-    // with absent/invalid price metadata is treated as zero cost.
-    if (zeroCostSet.has(`${m.providerID}/${m.id}`) && !hasValidPrice) return 0;
+    const inputValid = typeof first?.input === 'number' && Number.isFinite(first.input) && first.input >= 0;
+    const outputValid = typeof first?.output === 'number' && Number.isFinite(first.output) && first.output >= 0;
+    const hasValidPrice = inputValid && outputValid;
+    // Zero-cost applies only when price metadata is ABSENT (missing tier,
+    // malformed container, or empty array). Invalid-but-present metadata
+    // ({input:NaN,output:1}, {input:"x"}, {}, {input:1}) stays UNKNOWN/Infinity,
+    // never zero. Valid explicit pricing always wins.
+    const priceAbsent = (!Array.isArray(m.cost) || m.cost.length === 0 || first === undefined) && !hasValidPrice;
+    if (zeroCostSet.has(`${m.providerID}/${m.id}`) && priceAbsent) return 0;
     return hasValidPrice ? first.input + 2 * first.output : Number.POSITIVE_INFINITY;
   };
   // Unknown-cost candidates do not outrank priced candidates. If all prices
