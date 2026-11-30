@@ -48,6 +48,32 @@ test('unpriced models use only an eligible approved configured default', () => {
   assert.equal(selectModel(models,{...options,fallbackModel:{providerID:'local',id:'new'}}),undefined);
   assert.equal(selectModel(models.map(m=>({...m,capabilities:{tools:false}})),options),undefined);
 });
+test('zeroCostModels: a model without price metadata becomes cost 0 and wins', () => {
+  const models = [
+    model('p','free',0,{cost:[]},{providerID:'p',id:'free'}),
+    model('p','paid',1),
+  ];
+  assert.equal(selectModel(models,{zeroCostModels:['p/free']})?.id,'free');
+});
+test('zeroCostModels: an unconfigured unknown-price model is not free', () => {
+  const free = model('p','free',0,{cost:[]});
+  const paid = model('p','paid',1);
+  assert.equal(selectModel([free,paid])?.id,'paid');
+  assert.equal(selectModel([free]),undefined);
+});
+test('zeroCostModels: a model with valid price keeps its real price', () => {
+  const models = [
+    model('p','cheap',0,{cost:[{input:0,output:0}]}),
+    model('p','free',0,{cost:[{input:2,output:2}],zeroCost:true}),
+  ];
+  assert.equal(selectModel(models,{zeroCostModels:['p/free']})?.id,'cheap');
+});
+test('zeroCostModels: policy exclusion still applies to configured zero-cost models', () => {
+  const free = model('p','free',0,{cost:[]});
+  assert.equal(selectModel([free],{zeroCostModels:['p/free'],allowedModels:['other/x']}),undefined);
+  assert.equal(selectModel([free],{zeroCostModels:['p/free'],currentProvider:'other'}),undefined);
+  assert.equal(selectModel([free],{zeroCostModels:['p/free'],capabilities:{tools:false}}),undefined);
+});
 test('honors context and modality constraints', () => {
   const models = [model('p','text',0), model('p','vision',2,{capabilities:{tools:true,input:['text','image']}})];
   assert.equal(selectModel(models,{requiresImage:true})?.id,'vision');

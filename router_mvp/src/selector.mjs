@@ -13,7 +13,12 @@ export function selectModel(models, options = {}) {
     feedbackStats,
     transportStats,
     fallbackModel,
+    zeroCostModels = [],
   } = options;
+  // Explicit zero-cost configuration: an array of "providerID/modelID" strings.
+  // Only models missing/invalid price metadata become zero; a listed model that
+  // already carries valid numeric price metadata keeps its real price.
+  const zeroCostSet = new Set(zeroCostModels);
   const allowed = new Set(allowedProviders);
   const modelAllowlist = new Set(allowedModels);
   const eligible = models.filter((model) => {
@@ -41,8 +46,11 @@ export function selectModel(models, options = {}) {
   const cost = (m) => {
     const tiers = Array.isArray(m.cost) ? m.cost : [];
     const first = tiers[0];
-    return typeof first?.input === 'number' && typeof first?.output === 'number'
-      ? first.input + 2 * first.output : Number.POSITIVE_INFINITY;
+    const hasValidPrice = typeof first?.input === 'number' && typeof first?.output === 'number';
+    // Valid explicit pricing always wins. Only an explicitly configured model
+    // with absent/invalid price metadata is treated as zero cost.
+    if (zeroCostSet.has(`${m.providerID}/${m.id}`) && !hasValidPrice) return 0;
+    return hasValidPrice ? first.input + 2 * first.output : Number.POSITIVE_INFINITY;
   };
   // Unknown-cost candidates do not outrank priced candidates. If all prices
   // are unknown, the caller should preserve its selected model instead.
