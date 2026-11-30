@@ -61,7 +61,31 @@ To restrict Auto to **exactly three approved models**, configure the plugin entr
 
 The example limits **automatic routing only**. It is not an organizational policy engine and does not prevent a user from manually selecting other connected models. Enforce hard provider restrictions through the organization's OpenCode policies separately.
 
+To promote internal models you consider free, list them under `zeroCostModels`. A listed model keeps its real price if it still exposes valid numeric price metadata; only a listed model whose price is missing or invalid is routed to at cost 0. It never bypasses the other filters.
+
+```jsonc
+{
+  "model": "local/mid",
+  "plugins": [{
+    "package": "./router_mvp",
+    "options": {
+      "zeroCostModels": [
+        "local/small",
+        "local/mid"
+      ]
+    }
+  }]
+}
+```
+
 If no eligible candidate has usable price metadata and no complete built-in profile applies, the selector keeps the approved configured default rather than guessing. Image attachments and required context can also filter models; full modality and prompt-size detection remain future work.
+
+By default an unpriced model is never treated as free: it keeps an unknown cost and cannot win a price-based selection. To explicitly promote a model you consider free (for example, an internal model billed at zero), set `zeroCostModels` to an array of `providerID/modelID` strings. All four semantics below hold, and the option only affects cost computation for models that already pass every filter:
+
+- **Valid pricing wins.** A listed model that still has valid numeric price metadata keeps its real price and is never treated as zero.
+- **Missing price becomes zero.** Only a listed model whose price metadata is absent or invalid is set to cost 0.
+- **Unknown is not free.** A model not in `zeroCostModels` with unknown price keeps cost Infinity and never becomes zero.
+- **Filters still apply.** `zeroCostModels` never bypasses `allowedModels`, `allowedProviders`, `currentProvider`/`crossProvider`, tool-capability fail-closed, enabled/deprecated, context/image, or transport-health rules.
 
 ## Reproducible local E2E
 

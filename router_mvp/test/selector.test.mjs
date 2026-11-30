@@ -53,3 +53,25 @@ test('honors context and modality constraints', () => {
   assert.equal(selectModel(models,{requiresImage:true})?.id,'vision');
   assert.equal(selectModel(models,{requiredContext:200000}),undefined);
 });
+test('configured zero-cost model with no price becomes free and wins over a small positive price', () => {
+  const models = [model('p','no-price',0,{cost:[]}), model('p','tiny',0.0001)];
+  const z = model('p','no-price',0,{cost:[]});
+  assert.equal(selectModel([z, model('p','tiny',0.0001)], { zeroCostModels: ['p/no-price'] })?.id, 'no-price');
+});
+test('unconfigured unknown price is not free', () => {
+  assert.equal(selectModel([model('p','unknown',0,{cost:[]}), model('p','known',2)])?.id,'known');
+  assert.equal(selectModel([model('p','unknown',0,{cost:[]})]),undefined);
+});
+test('configured model with valid price keeps its real price', () => {
+  assert.equal(selectModel([model('p','no-price',0,{cost:[]}), model('p','paid',3)], { zeroCostModels: ['p/paid'] })?.id, 'no-price');
+  assert.equal(selectModel([model('p','zero',0,{cost:[]}), model('p','paid',3)], { zeroCostModels: ['p/paid'] })?.id, 'zero');
+});
+test('zero-cost policy never bypasses filters', () => {
+  const cfg = { zeroCostModels: ['p/zero'] };
+  // allowedModels exclusion
+  assert.equal(selectModel([model('p','zero',0,{cost:[]}), model('p','ok',1)], {...cfg, allowedModels:['p/ok']})?.id,'ok');
+  // tool-capability fail-closed
+  assert.equal(selectModel([model('p','zero',0,{cost:[],capabilities:{tools:false}})]),undefined);
+  // currentProvider restriction
+  assert.equal(selectModel([model('external','zero',0,{cost:[]})], {...cfg, currentProvider:'internal'}),undefined);
+});
