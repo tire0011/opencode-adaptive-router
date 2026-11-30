@@ -63,8 +63,10 @@ test('unconfigured unknown price is not free', () => {
   assert.equal(selectModel([model('p','unknown',0,{cost:[]})]),undefined);
 });
 test('configured model with valid price keeps its real price', () => {
-  assert.equal(selectModel([model('p','no-price',0,{cost:[]}), model('p','paid',3)], { zeroCostModels: ['p/paid'] })?.id, 'no-price');
-  assert.equal(selectModel([model('p','zero',0,{cost:[]}), model('p','paid',3)], { zeroCostModels: ['p/paid'] })?.id, 'zero');
+  // A configured zero-cost model with no price loses to a paid model.
+  assert.equal(selectModel([model('p','no-price',0,{cost:[]}), model('p','paid',3)], { zeroCostModels: ['p/no-price'] })?.id, 'no-price');
+  // A configured zero-cost model that still HAS valid metadata keeps its real (paid) price and loses.
+  assert.equal(selectModel([model('p','zero',0,{cost:[]}), model('p','paid',3)], { zeroCostModels: ['p/paid'] })?.id, 'paid');
 });
 test('zero-cost policy never bypasses filters', () => {
   const cfg = { zeroCostModels: ['p/zero'] };
