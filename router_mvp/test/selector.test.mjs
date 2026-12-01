@@ -53,3 +53,74 @@ test('honors context and modality constraints', () => {
   assert.equal(selectModel(models,{requiresImage:true})?.id,'vision');
   assert.equal(selectModel(models,{requiredContext:200000}),undefined);
 });
+
+test('configured zeroCostModels is treated as free', () => {
+  const models = [
+    model('local','free',0,{cost:[]}),          // zero-cost configured
+    model('local','known',3),                    // explicit paid price
+  ];
+  const options = { zeroCostModels: ['local/free'] };
+  // The free (zero-cost) model is cheaper than the priced model.
+  assert.equal(selectModel(models, options)?.id, 'free');
+});
+
+test('zeroCostModels is NOT applied to models with explicit price metadata', () => {
+  const models = [
+    model('local','listed',2, {cost:[{input:2,output:2}]}), // explicit paid even though configured free
+    model('local','trulyFree',0, {cost:[]}),                 // free by config
+  ];
+  const options = { zeroCostModels: ['local/listed', 'local/trulyFree'] };
+  // listed keeps its explicit price (NOT treated as free); trulyFree is free
+  // by config and cheaper, so it wins.
+  assert.equal(selectModel(models, options)?.id, 'trulyFree');
+  // listed keeps its explicit price even when configured free, so it still
+  // loses to a cheaper explicitly-priced model.
+  const models2 = [model('local','listed',2, {cost:[{input:2,output:2}]}),
+                   model('local','priced',1, {cost:[{input:1,output:1}]})];
+  assert.equal(selectModel(models2, { zeroCostModels: ['local/listed'] })?.id, 'priced');
+});
+
+test('configured zeroCostModels makes an unknown-price model free', () => {
+  const models = [
+    model('local','unknown',0, {cost:[]}),  // unknown price
+    model('local','priced',1),              // explicit paid
+  ];
+  const options = { zeroCostModels: ['local/unknown'] };
+  // Zero-cost applied to the unknown-price model makes it free, so it
+  // beats the priced model.
+  assert.equal(selectModel(models, options)?.id, 'unknown');
+  // Without the config, the unknown-price model is not free and loses.
+  assert.equal(selectModel(models, { zeroCostModels: [] })?.id, 'priced');
+});
+
+test('explicit paid metadata takes precedence over configured zero-cost', () => {
+  const models = [
+    model('p','paid',5, {cost:[{input:5,output:5}]}), // explicit paid, but listed free
+    model('p','free',0, {cost:[]}),                    // free
+    model('p','cheap',1, {cost:[{input:1,output:1}]}), // cheapest explicit
+  ];
+  const options = { zeroCostModels: ['p/paid'] };
+  // paid keeps its explicit cost; cheapest explicit wins.
+  assert.equal(selectModel(models, options)?.id, 'cheap');
+  // Without config, the zero-config 'free' model has unknown price and is
+  // excluded, so the cheapest explicitly-priced model wins.
+  assert.equal(selectModel(models, { zeroCostModels: [] })?.id, 'cheap');
+});
+
+test('zeroCostModels still respects tool/provider filters', () => {
+  // Disabled and tool-less models are excluded even when listed as zero-cost,
+  // so the only remaining eligible zero-cost candidate is chosen.
+  const models = [
+    model('local','good',0,{cost:[]}),
+    model('local','disabled',0,{cost:[],enabled:false}),
+    model('local','noTools',0,{cost:[],capabilities:{tools:false}}),
+  ];
+  const options = { zeroCostModels: ['local/good','local/disabled','local/noTools'],
+                    currentProvider:'local' };
+  assert.equal(selectModel(models, options)?.id, 'good');
+  // A health-excluded zero-cost model is not selected.
+  const healthModels = [model('local','sick',0), model('local','ok',0)];
+  const options2 = { zeroCostModels:['local/sick'], currentProvider:'local',
+    transportStats: { 'local/sick': { responses: 5, httpErrors: 4, lastErrorAt: Date.now() } } };
+  assert.equal(selectModel(healthModels, options2)?.id, 'ok');
+});

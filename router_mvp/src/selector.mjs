@@ -10,12 +10,18 @@ export function selectModel(models, options = {}) {
     requiredContext = 0,
     requiresImage = false,
     taskTier = 'simple',
+    zeroCostModels = [],
     feedbackStats,
     transportStats,
     fallbackModel,
   } = options;
   const allowed = new Set(allowedProviders);
   const modelAllowlist = new Set(allowedModels);
+  const zeroCost = new Set(
+    zeroCostModels.map((id) => String(id).replace(/\/$/, '').toLowerCase())
+  );
+  const isZeroCost = (m) =>
+    m.providerID && m.id && zeroCost.has(`${m.providerID.toLowerCase()}/${m.id.toLowerCase()}`);
   const eligible = models.filter((model) => {
     if (!model || !model.providerID || !model.id) return false;
     if (model.providerID === 'adaptive-router') return false;
@@ -39,13 +45,19 @@ export function selectModel(models, options = {}) {
   });
   if (!eligible.length) return undefined;
   const cost = (m) => {
+    // Explicit cost metadata always wins. Zero-cost applies only when the
+    // model carries no usable price metadata at all (an empty or non-numeric
+    // cost tier). A missing/unknown price is treated as free, never as paid.
     const tiers = Array.isArray(m.cost) ? m.cost : [];
     const first = tiers[0];
-    return typeof first?.input === 'number' && typeof first?.output === 'number'
-      ? first.input + 2 * first.output : Number.POSITIVE_INFINITY;
+    if (typeof first?.input === 'number' && typeof first?.output === 'number') {
+      return first.input + 2 * first.output;
+    }
+    return isZeroCost(m) ? 0 : Number.POSITIVE_INFINITY;
   };
   // Unknown-cost candidates do not outrank priced candidates. If all prices
-  // are unknown, the caller should preserve its selected model instead.
+  // are unknown (and none are explicitly zero-cost), the caller should
+  // preserve its selected model instead.
   if (!eligible.some((m) => Number.isFinite(cost(m)))) {
     const profiled = chooseByProfile(eligible, taskTier, feedbackStats);
     if (profiled) return profiled;
